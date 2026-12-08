@@ -1,0 +1,7 @@
+*.pth
+*.pt
+*.log
+*.zip
+kaggle.json
+.venv/
+__pycache__/
