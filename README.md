@@ -1,6 +1,6 @@
 # Diabetic Retinopathy Grading from Fundus Photographs
 
-Five-grade diabetic retinopathy (DR) classification with EfficientNetV2-S, external-data pretraining, an ordinal-aware loss and test-time augmentation, **validated on three datasets from three countries** and explained with Grad-CAM.
+Five-grade diabetic retinopathy (DR) classification with EfficientNetV2-S, external-data pretraining, an ordinal-aware loss and test-time augmentation, **validated on three datasets from three countries**, evaluated with **clinical screening metrics**, and with Grad-CAM **measured against expert lesion masks**.
 
 Built from the IDRiD 2026 course competition (Deep Learning Architecture, Chang Gung University) and extended into a portfolio project.
 
@@ -16,7 +16,8 @@ Built from the IDRiD 2026 course competition (Deep Learning Architecture, Chang 
 | **IDRiD hidden test** (competition) | **75.7%** accuracy (ensemble retrained on train + val) |
 | **Messidor-2** (France, unseen) | **73.3%** accuracy, quadratic κ **0.76** |
 | **DDR test** (China) | **81.4%** accuracy, quadratic κ **0.83** |
-| **Explainability** | Grad-CAM shows attention on lesions, not borders or artefacts |
+| **Referable DR** (grade ≥ 2) | AUC **0.99 / 0.95 / 0.96** (IDRiD / Messidor-2 / DDR) |
+| **Explainability** | Grad-CAM peak lands on an expert-marked lesion in **67%** of images vs **24%** by chance (2.9× lift) |
 
 ---
 
@@ -84,13 +85,61 @@ IDRiD + APTOS (+ DDR) ──► Stage 1: pretrain ──► Stage 2: fine-tune o
 
 ---
 
-## Explainability (Grad-CAM)
+## Clinical evaluation (final v6 + v7 ensemble)
+
+Screening programmes ask one question: **does this patient need an eye doctor?** (referable DR = grade 2 or higher).
+
+| Referable DR | IDRiD (India) | Messidor-2 (France) | DDR (China) |
+|---|---|---|---|
+| **ROC AUC** | **0.990** | **0.953** | **0.961** |
+| Specificity at 90% sensitivity | 96.8% | 85.6% | 90.2% |
+| Sensitivity / specificity at threshold 0.5 | 92.5% / 96.8% | 76.4% / 97.1% | 60.7% / 99.1% |
+
+The default threshold under-refers on unfamiliar cameras, so **each site needs its own operating point**. Once tuned, the model reaches 90% sensitivity everywhere.
+
+<p align="center"><img src="results/roc_messidor2.png" width="45%"> <img src="results/coverage_messidor2.png" width="50%"></p>
+
+**Refer when unsure.** If the model hands its least confident images to a human grader, 5-grade accuracy rises on every dataset:
+
+| Images the model answers | IDRiD | Messidor-2 | DDR |
+|---|---|---|---|
+| 100% | 82.1% | 73.3% | 75.4% |
+| 90% | 84.2% | 76.6% | 78.9% |
+| 80% | 85.1% | 80.2% | 82.4% |
+
+---
+
+## Explainability: is the model looking at real lesions?
+
+Heatmaps alone can be misleading, so I **measured** them. On the 225 DDR lesion-segmentation test images, with pixel masks drawn by experts, I checked where the Grad-CAM peak falls. The v6 model never saw any DDR image.
+
+| | v6 | v7 | Random point |
+|---|---|---|---|
+| **Heatmap peak on a lesion** (16 px tolerance) | **67.1%** | 62.7% | 23.5% |
+| Heatmap energy on lesions vs lesion area | 2.0× | 2.2× | 1.0× |
+| Pixel AUC (heatmap as lesion detector) | 0.70 | 0.74 | 0.50 |
+
+<p align="center"><img src="results/lesioncam_v6.png" width="100%" alt="Grad-CAM peaks (x) against expert lesion outlines"></p>
+
+By lesion type, the peak lands most often on **haemorrhages** (39–45%) and **hard exudates** (30–40%), and less on **microaneurysms** (21–27%), which are only a few pixels wide, finer than Grad-CAM's 16 × 16 grid.
 
 | Correct: Mild (93%) | Failure case: No DR predicted as Mild |
 |---|---|
 | <img src="results/IDRiD_079_gradcam.png" width="100%"> | <img src="results/IDRiD_078_gradcam.png" width="100%"> |
 
-The model attends to lesion regions inside the retina, not the image border or optic disc. On healthy eyes, which have nothing to find, attention is diffuse and occasionally latches onto a single spot, which explains some false positives.
+---
+
+## Run-to-run variance
+
+Same data and settings, two random seeds:
+
+| | Seed 1 | Seed 2 | Mean ± std |
+|---|---|---|---|
+| v6, IDRiD validation accuracy | 76.2% | 83.3% | 79.8 ± 5.0% |
+| v7, Messidor-2 kappa | 0.721 | 0.748 | 0.735 ± 0.019 |
+| v7, DDR kappa | 0.802 | 0.831 | 0.817 ± 0.021 |
+
+On the 84-image IDRiD validation set one image is 1.2%, so single-run numbers there should be read with care; the large external sets are far more stable.
 
 ---
 
@@ -101,6 +150,8 @@ The model attends to lesion regions inside the retina, not the image border or o
 3. **Resolution matters:** a retinal foundation model (RETFound) at 224 px underperformed CNNs at 512 px because microaneurysms are tiny.
 4. **Small validation sets are noisy:** the same recipe scored 76% or 83% depending only on the random seed (1 image = 1.2%).
 5. **One-hospital accuracy is not enough:** external validation exposed a weakness invisible on IDRiD.
+6. **Thresholds must be set per site:** the AUC transfers well, but the best cut-off does not.
+7. **Measure explanations:** checking Grad-CAM against expert masks showed it finds larger lesions well but misses microaneurysms.
 
 ---
 
@@ -116,6 +167,8 @@ The model attends to lesion regions inside the retina, not the image border or o
 ├── build_ensemble.py      # build an ensemble from checkpoints
 ├── evaluate_external.py   # accuracy, per-class accuracy, kappa, confusion matrix
 ├── gradcam.py             # Grad-CAM heatmaps
+├── lesion_cam.py          # Grad-CAM vs expert lesion masks (pointing game, energy, pixel AUC)
+├── clinical_eval.py       # referable-DR AUC, sensitivity/specificity, accuracy vs coverage
 ├── experiments/           # earlier versions from the experiment history
 │   ├── v2_efficientnet_b2.py
 │   ├── v3_ensemble_tta.py
@@ -133,6 +186,8 @@ python train_aptos_ddr.py                                 # ~1.5 h on one A30
 python build_ensemble.py model.pth efficientnet_v2_s:ckpt6_efficientnet_v2_s_s2.pt efficientnet_v2_s:ckpt7_efficientnet_v2_s_s2.pt
 python evaluate_external.py model.pth <labels.csv> <image_dir>
 python gradcam.py --ckpt ckpt7_efficientnet_v2_s_s2.pt --data <class-folder dataset> --out results/
+python clinical_eval.py model.pth --csv <labels.csv> --images <image_dir> --name messidor2
+python lesion_cam.py --ckpt ckpt6_efficientnet_v2_s_s2.pt --name v6 --images <ddr lesion images> --ann <ddr lesion masks>
 ```
 
 Datasets are not included; see their own licences: [IDRiD](https://idrid.grand-challenge.org/), [APTOS 2019](https://www.kaggle.com/competitions/aptos2019-blindness-detection), [DDR](https://github.com/nkicsl/DDR-dataset), [Messidor-2](https://www.adcis.net/en/third-party/messidor2/).
