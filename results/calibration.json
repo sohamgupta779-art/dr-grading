@@ -1,0 +1,61 @@
+{
+  "fit_on": "probs_idrid.csv",
+  "temperature": 0.617,
+  "bins": 10,
+  "datasets": {
+    "ddr": {
+      "n_images": 3759,
+      "before": {
+        "accuracy": 75.39,
+        "mean_confidence": 74.29,
+        "ECE": 4.68,
+        "NLL": 0.7017,
+        "Brier": 0.3476
+      },
+      "after": {
+        "accuracy": 75.39,
+        "mean_confidence": 86.55,
+        "ECE": 11.15,
+        "NLL": 0.7719,
+        "Brier": 0.3692
+      },
+      "fit_here": false
+    },
+    "idrid": {
+      "n_images": 84,
+      "before": {
+        "accuracy": 82.14,
+        "mean_confidence": 68.31,
+        "ECE": 14.05,
+        "NLL": 0.5851,
+        "Brier": 0.2933
+      },
+      "after": {
+        "accuracy": 82.14,
+        "mean_confidence": 82.32,
+        "ECE": 7.48,
+        "NLL": 0.5045,
+        "Brier": 0.2711
+      },
+      "fit_here": true
+    },
+    "messidor2": {
+      "n_images": 1744,
+      "before": {
+        "accuracy": 73.28,
+        "mean_confidence": 68.51,
+        "ECE": 5.12,
+        "NLL": 0.7329,
+        "Brier": 0.3839
+      },
+      "after": {
+        "accuracy": 73.28,
+        "mean_confidence": 83.53,
+        "ECE": 10.42,
+        "NLL": 0.738,
+        "Brier": 0.3978
+      },
+      "fit_here": false
+    }
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "accuracy": {
+    "idrid_val": {
+      "fp32": {
+        "acc": 79.76,
+        "kappa": 0.901
+      },
+      "fp32_tta": {
+        "acc": 79.76,
+        "kappa": 0.902
+      },
+      "int8": {
+        "acc": 67.86,
+        "kappa": 0.772
+      },
+      "int8_tta": {
+        "acc": 66.67,
+        "kappa": 0.716
+      }
+    },
+    "messidor2": {
+      "fp32": {
+        "acc": 66.57,
+        "kappa": 0.71
+      },
+      "fp32_tta": {
+        "acc": 66.86,
+        "kappa": 0.72
+      },
+      "int8": {
+        "acc": 66.11,
+        "kappa": 0.559
+      },
+      "int8_tta": {
+        "acc": 67.2,
+        "kappa": 0.592
+      }
+    }
+  },
+  "cpu_ms_per_image": {
+    "teacher_ensemble_tta (2 nets x 4 flips)": 1004.3,
+    "student_torchscript_tta (4 flips)": 115.4,
+    "student_onnx_fp32 (1 pass)": 18.0,
+    "student_onnx_int8 (1 pass)": 16.1
+  },
+  "size_MB": {
+    "teacher_ensemble": 163.3,
+    "student_torchscript": 17.3,
+    "student_onnx_fp32": 16.8,
+    "student_onnx_int8": 4.7
+  },
+  "threads": 4
+}

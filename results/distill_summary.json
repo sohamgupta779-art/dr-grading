@@ -1,0 +1,28 @@
+{
+  "mobilenet_v3_large_kd": {
+    "params_M": 4.21,
+    "file_MB": 17.3,
+    "val_acc_no_tta": 79.76,
+    "val_acc_tta": 79.76,
+    "per_class_tta": [
+      100,
+      75,
+      71,
+      80,
+      50
+    ]
+  },
+  "mobilenet_v3_large_nokd": {
+    "params_M": 4.21,
+    "file_MB": 17.3,
+    "val_acc_no_tta": 78.57,
+    "val_acc_tta": 77.38,
+    "per_class_tta": [
+      96,
+      75,
+      61,
+      87,
+      60
+    ]
+  }
+}

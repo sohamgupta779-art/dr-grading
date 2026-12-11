@@ -19,6 +19,8 @@ Built from the IDRiD 2026 course competition (Deep Learning Architecture, Chang 
 | **DDR test** (China) | **81.4%** accuracy, quadratic κ **0.83** |
 | **Referable DR** (grade ≥ 2) | AUC **0.99 / 0.95 / 0.96** (IDRiD / Messidor-2 / DDR) |
 | **Explainability** | Grad-CAM peak lands on an expert-marked lesion in **67%** of images vs **24%** by chance (2.9× lift) |
+| **Calibration** | Confidence matches accuracy on unseen hospitals: ECE **5.1%** (Messidor-2), **4.7%** (DDR) |
+| **Small, fast model** | Distilled 17 MB MobileNetV3: **18 ms** per image on CPU (**56× faster**, **10× smaller**), 79.8% on IDRiD |
 
 ---
 
@@ -110,6 +112,51 @@ The default threshold under-refers on unfamiliar cameras, so **each site needs i
 
 ---
 
+## Calibration: are the confidences honest?
+
+A screening tool needs confidences you can trust: "80% sure" should be right about 80% of the time. I measured the expected calibration error (ECE) of the ensemble, then tested whether temperature scaling helps.
+
+| | IDRiD (84) | Messidor-2 (1,744) | DDR (3,759) |
+|---|---|---|---|
+| Mean confidence vs accuracy | 68.3% vs 82.1% | 68.5% vs 73.3% | 74.3% vs 75.4% |
+| **ECE, raw model** | 14.1% | **5.1%** | **4.7%** |
+| ECE after temperature fitted on IDRiD (T = 0.62) | 7.5% | 10.4% (worse) | 11.2% (worse) |
+
+**How many labelled images does a new hospital need to recalibrate?** I fitted T on *n* images from each external set and measured ECE on the rest (50 repeats):
+
+| Images used to fit T | Messidor-2 ECE | DDR ECE |
+|---|---|---|
+| none (raw) | 5.1% | 4.7% |
+| 25 | 6.3 ± 3.8% | 7.7 ± 3.1% |
+| 100 | 4.1 ± 1.9% | 5.6 ± 0.9% |
+| 200 | 3.4 ± 1.5% | 5.7 ± 1.0% |
+
+<p align="center"><img src="results/reliability_messidor2.png" width="45%"> <img src="results/calibration_site.png" width="50%"></p>
+
+- The raw ensemble is **already well calibrated on unseen hospitals** (ECE about 5%); label smoothing, mixup and ensembling are the likely reasons.
+- A temperature fitted on one hospital **does not transfer**: it doubled ECE on the other two.
+- Per-site recalibration **helps only with ~200+ labelled images** (Messidor-2), and with fewer than 100 it makes things worse.
+
+---
+
+## Small, fast model: knowledge distillation
+
+The ensemble (2 × EfficientNetV2-S with 4-flip TTA) takes about 1 s per image on a CPU. I distilled it into a **MobileNetV3-Large** (4.2 M parameters), trained with the same data and recipe plus the teacher's soft labels (KL loss, T = 2, weight 0.7). A second copy trained on hard labels only shows what distillation adds.
+
+| Model | Size | CPU time / image (4 threads) | IDRiD val | Messidor-2 |
+|---|---|---|---|---|
+| Teacher: ensemble + TTA | 163 MB | 1,004 ms | 82.1% | 73.3% (κ 0.76) |
+| Student, hard labels only | 17 MB | — | 77.4% | — |
+| **Student, distilled (ONNX, 1 pass)** | **17 MB** | **18 ms** | **79.8%** | **66.6% (κ 0.71)** |
+| Student, distilled, int8 | 4.7 MB | 16 ms | 67.9% | 66.1% (κ 0.56) |
+
+- **56× faster and 10× smaller** for −2.4 points on IDRiD; distillation added +2.4 points over hard labels (2 images on 84, so treat it as a small gain).
+- The gap is **larger on the unseen hospital** (−6.7 points): the small model generalises less well than the ensemble.
+- **Static int8 quantization failed** for MobileNetV3 (−12 points on IDRiD, almost no speed-up), so the fp32 ONNX model is the one to deploy.
+- TTA adds nothing for the student, so a single pass is enough.
+
+---
+
 ## Explainability: is the model looking at real lesions?
 
 Heatmaps alone can be misleading, so I **measured** them. On the 225 DDR lesion-segmentation test images, with pixel masks drawn by experts, I checked where the Grad-CAM peak falls. The v6 model never saw any DDR image.
@@ -153,6 +200,8 @@ On the 84-image IDRiD validation set one image is 1.2%, so single-run numbers th
 5. **One-hospital accuracy is not enough:** external validation exposed a weakness invisible on IDRiD.
 6. **Thresholds must be set per site:** the AUC transfers well, but the best cut-off does not.
 7. **Measure explanations:** checking Grad-CAM against expert masks showed it finds larger lesions well but misses microaneurysms.
+8. **Calibration does not transfer either:** a temperature fitted on one hospital made the others worse; the untouched ensemble was best.
+9. **Smaller models pay most on new hospitals:** distillation kept in-domain accuracy close, but the external gap grew; int8 quantization broke MobileNetV3.
 
 ---
 
@@ -170,6 +219,10 @@ On the 84-image IDRiD validation set one image is 1.2%, so single-run numbers th
 ├── gradcam.py             # Grad-CAM heatmaps
 ├── lesion_cam.py          # Grad-CAM vs expert lesion masks (pointing game, energy, pixel AUC)
 ├── clinical_eval.py       # referable-DR AUC, sensitivity/specificity, accuracy vs coverage
+├── calibrate.py           # ECE, reliability diagrams, temperature scaling
+├── calibrate_site.py      # recalibration with n labelled images from a new hospital
+├── distill.py             # knowledge distillation into MobileNetV3 (with a hard-label control)
+├── bench_student.py       # ONNX export, int8 quantization, CPU speed and accuracy
 ├── experiments/           # earlier versions from the experiment history
 │   ├── v2_efficientnet_b2.py
 │   ├── v3_ensemble_tta.py
@@ -189,6 +242,9 @@ python evaluate_external.py model.pth <labels.csv> <image_dir>
 python gradcam.py --ckpt ckpt7_efficientnet_v2_s_s2.pt --data <class-folder dataset> --out results/
 python clinical_eval.py model.pth --csv <labels.csv> --images <image_dir> --name messidor2
 python lesion_cam.py --ckpt ckpt6_efficientnet_v2_s_s2.pt --name v6 --images <ddr lesion images> --ann <ddr lesion masks>
+python calibrate.py && python calibrate_site.py          # CPU, uses results/probs_*.csv
+python distill.py                                         # ~1.5 h on one A30
+python bench_student.py                                   # CPU
 ```
 
 Datasets are not included; see their own licences: [IDRiD](https://idrid.grand-challenge.org/), [APTOS 2019](https://www.kaggle.com/competitions/aptos2019-blindness-detection), [DDR](https://github.com/nkicsl/DDR-dataset), [Messidor-2](https://www.adcis.net/en/third-party/messidor2/).
