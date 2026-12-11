@@ -1,3 +1,4 @@
+**[▶ Try the live demo](https://huggingface.co/spaces/soh7/dr-grading-demo)**: runs in your browser, no install needed.
 # Diabetic Retinopathy Grading from Fundus Photographs
 
 Five-grade diabetic retinopathy (DR) classification with EfficientNetV2-S, external-data pretraining, an ordinal-aware loss and test-time augmentation, **validated on three datasets from three countries**, evaluated with **clinical screening metrics**, and with Grad-CAM **measured against expert lesion masks**.
